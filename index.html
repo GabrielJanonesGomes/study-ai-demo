@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Study AI</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topo">
+    <div class="topo-conteudo">
+      <div>
+        <h1>Study AI</h1>
+        <p>Assistente de estudos para revisar matérias, tópicos, questões e simulados</p>
+      </div>
+      <button type="button" id="btnModoNoturno" class="btn-tema" aria-label="Alternar modo noturno">
+        ☀️ Tema claro
+      </button>
+    </div>
+  </header>
+
+  <div class="aviso-topo">
+    <strong>Aviso:</strong> Conteúdo gerado por IA pode ter erros. Use para apoio nos estudos e revise antes de provas. Foco apenas em estudo acadêmico.
+  </div>
+
+  <main class="pagina">
+    <section class="bloco centralizado">
+      <h2>Começar sessão</h2>
+
+      <label for="apiKeyInput">Chave da API de IA</label>
+      <input type="password" id="apiKeyInput" placeholder="Cole sua chave de API aqui" />
+      <p class="dica-chave">Dica: gere uma chave de teste (ex.: Google AI Studio) e cole aqui apenas durante o uso.</p>
+
+      <label for="materiaInput">Matéria</label>
+      <input type="text" id="materiaInput" placeholder="Nome da matéria" />
+
+      <div class="linha-botoes centro">
+        <button type="button" id="btnIniciarSessao">Continuar</button>
+        <button type="button" id="btnLimparSessao" class="botao-leve">Limpar</button>
+      </div>
+
+      <p id="statusSessao" class="status-msg"></p>
+      <div id="erroInicio" class="erro-msg" hidden></div>
+    </section>
+
+    <div id="areaEstudo" hidden>
+      <section class="bloco">
+        <div class="topo-bloco">
+          <h2>Material de estudo</h2>
+          <button type="button" class="botao-pequeno" data-alvo="corpoMaterial">Esconder</button>
+        </div>
+
+        <div id="corpoMaterial">
+          <label for="textoInput">Anotações ou texto</label>
+          <textarea id="textoInput" rows="4" placeholder="Cole seu resumo ou anotações aqui..."></textarea>
+
+          <div class="linha-material-acoes">
+            <div class="coluna-arquivos-material">
+              <label>Imagem ou PDF do material</label>
+              <div class="linha-botoes-compacta">
+                <button type="button" id="btnEscolherArquivosMaterial" class="botao-leve">Escolher arquivos</button>
+                <button type="button" id="btnLimparArquivosMaterial" class="botao-pequeno">Limpar arquivos</button>
+                <input type="file" id="arquivoMaterialInput" accept="image/*,.pdf" multiple hidden />
+              </div>
+              <ul id="listaArquivosMaterial" class="lista-historico">
+                <li class="texto-fraco">Nenhum arquivo selecionado.</li>
+              </ul>
+            </div>
+
+            <div class="coluna-voz-material">
+              <label>Voz</label>
+              <div class="linha-botoes-compacta grupo-voz">
+                <button type="button" id="btnFalarMaterial" class="botao-leve">Ditar anotação</button>
+                <button type="button" id="btnPararMaterial" class="botao-leve" hidden>Parar gravação</button>
+              </div>
+              <p id="statusVozMaterial" class="dica-chave"></p>
+            </div>
+          </div>
+
+          <label class="caixa-check espaco-secao">
+            <input type="checkbox" id="checkPrivacidade" />
+            <span>Não estou enviando dados pessoais ou sensíveis (CPF, matrícula, documentos).</span>
+          </label>
+
+          <div class="linha-botoes">
+            <button type="button" id="btnProcessar">Gerar tópicos</button>
+          </div>
+
+          <div id="erroMaterial" class="erro-msg" hidden></div>
+        </div>
+      </section>
+
+      <section class="bloco">
+        <div class="topo-bloco">
+          <h2>Tópicos e subtópicos</h2>
+          <button type="button" class="botao-pequeno" data-alvo="corpoTopicos">Esconder</button>
+        </div>
+        <div id="corpoTopicos">
+          <div class="linha-botoes">
+            <button type="button" id="btnTopicosMaterial" class="botao-leve">Tópicos do material</button>
+            <button type="button" id="btnTopicosRelacionados" class="botao-leve">Tópicos relacionados</button>
+          </div>
+          <div id="listaTopicos" class="conteudo-bloco espaco-secao">
+            <p class="texto-fraco">Envie o material e clique em uma das opções acima para ver tópicos e subtópicos.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="bloco">
+        <div class="topo-bloco">
+          <h2>Questões e Simulado</h2>
+          <button type="button" class="botao-pequeno" data-alvo="corpoPratica">Esconder</button>
+        </div>
+
+        <div id="corpoPratica">
+          <div class="linha-botoes">
+            <button type="button" id="btnModoQuestoes" class="botao-leve">Questões</button>
+            <button type="button" id="btnModoSimulado" class="botao-leve">Simulado</button>
+          </div>
+
+          <div id="painelPratica" class="espaco-secao">
+            <p id="descricaoModoPratica" class="dica-chave">
+              Modo Questões: selecione 1 subtópico abaixo, defina a quantidade (máx. 10), escolha o formato e, se quiser, envie exemplo de questão.
+            </p>
+
+            <div class="duas-colunas espaco-secao-ampla">
+              <div class="campo-grupo">
+                <label for="qtdQuestoesInput">Quantidade de questões</label>
+                <input type="number" id="qtdQuestoesInput" min="1" max="10" value="3" />
+                <span id="dicaLimiteQuestoes" class="dica-chave">Limite máximo neste modo: 10 questões.</span>
+              </div>
+              <div class="campo-grupo">
+                <label for="tipoQuestaoSelect">Formato das questões</label>
+                <select id="tipoQuestaoSelect">
+                  <option value="multipla">Múltipla escolha (5 alternativas)</option>
+                  <option value="dissertativa">Dissertativa</option>
+                  <option value="mista">Mista (alternativas e dissertativas)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="espaco-secao-ampla">
+              <label>Exemplo de questão (Imagem ou PDF, opcional)</label>
+              <p class="dica-chave" style="margin-bottom: 8px;">Envie uma imagem ou PDF de exemplo de questão para que as questões geradas sejam de base parecida.</p>
+              <div class="linha-botoes-compacta">
+                <button type="button" id="btnEscolherExemploQuestao" class="botao-leve">Escolher arquivo</button>
+                <button type="button" id="btnLimparExemploQuestao" class="botao-pequeno">Limpar arquivo</button>
+                <input type="file" id="exemploQuestaoInput" accept="image/*,.pdf" hidden />
+              </div>
+              <p id="nomeExemploQuestao" class="texto-fraco" style="margin: 8px 0 0;">Nenhum arquivo selecionado.</p>
+            </div>
+
+            <div class="espaco-secao-ampla">
+              <label>Selecionar tópicos e subtópicos</label>
+              <div id="seletorTopicosPratica" class="conteudo-bloco espaco-secao">
+                <p class="texto-fraco">Gere tópicos acima para selecionar aqui.</p>
+              </div>
+            </div>
+
+            <div class="linha-botoes espaco-secao-ampla">
+              <button type="button" id="btnGerarPratica">Gerar</button>
+            </div>
+
+            <div id="erroPratica" class="erro-msg" hidden></div>
+            <div id="resultadoPratica" class="conteudo-bloco espaco-secao-ampla">
+              <p class="texto-fraco">Nenhuma questão ou simulado gerado ainda.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="bloco">
+        <div class="topo-bloco">
+          <h2>Dúvidas</h2>
+          <button type="button" class="botao-pequeno" data-alvo="corpoDuvidas">Esconder</button>
+        </div>
+        <div id="corpoDuvidas">
+          <div class="linha-duvida">
+            <input type="text" id="duvidaInput" placeholder="Escreva ou fale sua dúvida sobre a matéria..." />
+            <button type="button" id="btnFalarDuvida" class="botao-leve">Falar</button>
+            <button type="button" id="btnPararDuvida" class="botao-leve" hidden>Parar</button>
+            <button type="button" id="btnPerguntar">Perguntar</button>
+          </div>
+          <p id="statusVoz" class="dica-chave"></p>
+          <div id="respostaDuvida" class="conteudo-bloco"></div>
+        </div>
+      </section>
+
+      <section class="bloco">
+        <div class="topo-bloco">
+          <h2>Histórico da sessão</h2>
+          <div>
+            <button type="button" id="btnLimparHistorico" class="botao-pequeno">Limpar</button>
+            <button type="button" class="botao-pequeno" data-alvo="listaHistorico">Esconder</button>
+          </div>
+        </div>
+        <ul id="listaHistorico" class="lista-historico">
+          <li class="texto-fraco">Sem registros ainda.</li>
+        </ul>
+      </section>
+    </div>
+  </main>
+
+  <footer class="rodape">
+    Study AI — Projeto acadêmico com supervisão humana.
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
