@@ -266,7 +266,7 @@ async function chamarGemini(promptTexto, arquivos) {
   for (let i = 0; i < modelos.length; i++) {
     const modelo = modelos[i];
     const url =
-      "https://generativelanguage.googleapis.com/v1beta/models/" +
+      "[https://generativelanguage.googleapis.com/v1beta/models/](https://generativelanguage.googleapis.com/v1beta/models/)" +
       modelo +
       ":generateContent?key=" +
       encodeURIComponent(chave);
@@ -416,4 +416,697 @@ function renderizarBlocoSeletorCategoria(tituloCategoria, lista, ehSimulado, inp
   return html;
 }
 
-function atualizarSeletorTopicos
+function atualizarSeletorTopicosPratica() {
+  const box = document.getElementById("seletorTopicosPratica");
+  if (!box) return;
+
+  if (topicosMaterialLista.length === 0 && topicosRelacionadosLista.length === 0) {
+    box.innerHTML = '<p class="texto-fraco">Gere tópicos acima para selecionar aqui.</p>';
+    return;
+  }
+
+  const ehSimulado = modoPraticaAtual === "simulado";
+  const inputType = ehSimulado ? "checkbox" : "radio";
+
+  let html = "";
+  html += renderizarBlocoSeletorCategoria(
+    "Tópicos do material",
+    topicosMaterialLista,
+    ehSimulado,
+    inputType,
+    "material",
+    true
+  );
+  html += renderizarBlocoSeletorCategoria(
+    "Tópicos relacionados",
+    topicosRelacionadosLista,
+    ehSimulado,
+    inputType,
+    "relacionados",
+    false
+  );
+
+  box.innerHTML = html;
+
+  const btnsToggle = box.querySelectorAll(".btn-toggle-categoria");
+  for (let i = 0; i < btnsToggle.length; i++) {
+    btnsToggle[i].addEventListener("click", function () {
+      const alvo = document.getElementById(this.getAttribute("data-cat-alvo"));
+      if (!alvo) return;
+      if (alvo.hidden) {
+        alvo.hidden = false;
+        this.textContent = "Esconder";
+      } else {
+        alvo.hidden = true;
+        this.textContent = "Mostrar";
+      }
+    });
+  }
+
+  if (ehSimulado) {
+    const pais = box.querySelectorAll(".check-topico-pai");
+    for (let i = 0; i < pais.length; i++) {
+      pais[i].addEventListener("change", function () {
+        const marcado = this.checked;
+        const card = this.closest("[data-grupo-topico]");
+        if (!card) return;
+        const filhos = card.querySelectorAll(".check-subtopico-filho");
+        for (let j = 0; j < filhos.length; j++) {
+          filhos[j].checked = marcado;
+        }
+      });
+    }
+  }
+}
+
+function normalizarQuantidadeQuestoes() {
+  const qtdInput = document.getElementById("qtdQuestoesInput");
+  if (!qtdInput) return 1;
+
+  const limiteMax = modoPraticaAtual === "simulado" ? 20 : 10;
+  const bruto = qtdInput.value.trim();
+
+  if (bruto === "") {
+    qtdInput.value = "1";
+    return 1;
+  }
+
+  let valor = parseInt(bruto, 10);
+  if (isNaN(valor) || valor < 1) {
+    valor = 1;
+  } else if (valor > limiteMax) {
+    valor = limiteMax;
+  }
+
+  qtdInput.value = String(valor);
+  return valor;
+}
+
+const qtdQuestoesInput = document.getElementById("qtdQuestoesInput");
+if (qtdQuestoesInput) {
+  qtdQuestoesInput.addEventListener("input", normalizarQuantidadeQuestoes);
+  qtdQuestoesInput.addEventListener("change", normalizarQuantidadeQuestoes);
+  qtdQuestoesInput.addEventListener("blur", normalizarQuantidadeQuestoes);
+}
+
+const btnProcessar = document.getElementById("btnProcessar");
+if (btnProcessar) {
+  btnProcessar.addEventListener("click", async function () {
+    const erroMaterial = document.getElementById("erroMaterial");
+    erroMaterial.hidden = true;
+    erroMaterial.textContent = "";
+
+    const texto = document.getElementById("textoInput").value.trim();
+    const temArquivo = arquivosMaterialSelecionados.length > 0;
+    const okPrivacidade = document.getElementById("checkPrivacidade").checked;
+
+    if (!okPrivacidade) {
+      erroMaterial.textContent = "Marque a confirmação de privacidade antes de gerar os tópicos.";
+      erroMaterial.hidden = false;
+      return;
+    }
+
+    if (texto === "" && !temArquivo) {
+      erroMaterial.textContent = "Escreva ou dite anotações ou selecione ao menos uma imagem/PDF.";
+      erroMaterial.hidden = false;
+      return;
+    }
+
+    btnProcessar.disabled = true;
+    document.getElementById("listaTopicos").innerHTML =
+      '<p class="texto-fraco">Gerando tópicos e subtópicos com a IA...</p>';
+
+    try {
+      const prompt =
+        "Você é um assistente de estudos acadêmicos. Matéria: " + (materiaAtual || "Não informada") + ".\n" +
+        "Anotações do aluno:\n" + (texto || "(Sem texto; analise os arquivos anexados)") + "\n\n" +
+        "Retorne APENAS um JSON válido (sem markdown extra) neste formato exato:\n" +
+        "{\n" +
+        '  "topicosMaterial": [\n' +
+        '    { "titulo": "Nome do tópico do material", "subtopicos": ["Subtópico 1", "Subtópico 2"] }\n' +
+        "  ],\n" +
+        '  "topicosRelacionados": [\n' +
+        '    { "titulo": "Nome do tópico relacionado da matéria", "subtopicos": ["Subtópico rel. 1", "Subtópico rel. 2"] }\n' +
+        "  ]\n" +
+        "}\n" +
+        "Se houver poucas anotações ou apenas arquivos, organize os tópicos do material com base no conteúdo enviado e sugira tópicos relacionados próximos da matéria para aprofundamento.";
+
+      const respostaBruta = await chamarGemini(prompt, arquivosMaterialSelecionados);
+      const obj = extrairJsonDeTexto(respostaBruta);
+
+      topicosMaterialLista = normalizarListaTopicos(
+        obj.topicosMaterial,
+        "mat",
+        "Tópico principal",
+        materiaAtual || "Estudo"
+      );
+      topicosRelacionadosLista = normalizarListaTopicos(
+        obj.topicosRelacionados,
+        "rel",
+        "Tema relacionado",
+        materiaAtual || "Estudo"
+      );
+
+      desenharTopicos(topicosMaterialLista, "Tópicos do material");
+
+      let resumoEntrada = [];
+      if (texto !== "") resumoEntrada.push("Texto");
+      if (temArquivo) resumoEntrada.push(arquivosMaterialSelecionados.length + " arquivo(s)");
+      registrarEvento("Tópicos gerados via IA (" + resumoEntrada.join(" + ") + ")");
+    } catch (erro) {
+      erroMaterial.textContent = "Erro ao chamar a API do Gemini: " + erro.message;
+      erroMaterial.hidden = false;
+      document.getElementById("listaTopicos").innerHTML =
+        '<p class="texto-fraco">Não foi possível gerar os tópicos. Verifique a chave da API e tente novamente.</p>';
+    } finally {
+      btnProcessar.disabled = false;
+    }
+  });
+}
+
+const btnTopicosMaterial = document.getElementById("btnTopicosMaterial");
+if (btnTopicosMaterial) {
+  btnTopicosMaterial.addEventListener("click", function () {
+    desenharTopicos(topicosMaterialLista, "Tópicos do material");
+  });
+}
+
+const btnTopicosRelacionados = document.getElementById("btnTopicosRelacionados");
+if (btnTopicosRelacionados) {
+  btnTopicosRelacionados.addEventListener("click", function () {
+    desenharTopicos(topicosRelacionadosLista, "Tópicos relacionados");
+  });
+}
+
+function configurarModoPratica(novoModo) {
+  modoPraticaAtual = novoModo;
+  const qtdInput = document.getElementById("qtdQuestoesInput");
+  const dicaLimite = document.getElementById("dicaLimiteQuestoes");
+  const descModo = document.getElementById("descricaoModoPratica");
+
+  if (novoModo === "simulado") {
+    qtdInput.max = "20";
+    dicaLimite.textContent = "Limite máximo neste modo: 20 questões.";
+    descModo.textContent =
+      "Modo Simulado: marque 1 ou mais tópicos/subtópicos abaixo, defina até 20 questões, escolha alternativa, dissertativa ou mista e veja a taxa de acerto por tópico ao finalizar.";
+  } else {
+    modoPraticaAtual = "questoes";
+    qtdInput.max = "10";
+    dicaLimite.textContent = "Limite máximo neste modo: 10 questões.";
+    descModo.textContent =
+      "Modo Questões: selecione 1 subtópico abaixo, defina até 10 questões, escolha o formato e, se quiser, envie exemplo de questão.";
+  }
+
+  normalizarQuantidadeQuestoes();
+  atualizarSeletorTopicosPratica();
+}
+
+const btnModoQuestoes = document.getElementById("btnModoQuestoes");
+if (btnModoQuestoes) {
+  btnModoQuestoes.addEventListener("click", function () {
+    configurarModoPratica("questoes");
+  });
+}
+
+const btnModoSimulado = document.getElementById("btnModoSimulado");
+if (btnModoSimulado) {
+  btnModoSimulado.addEventListener("click", function () {
+    configurarModoPratica("simulado");
+  });
+}
+
+const btnGerarPratica = document.getElementById("btnGerarPratica");
+if (btnGerarPratica) {
+  btnGerarPratica.addEventListener("click", async function () {
+    const erroPratica = document.getElementById("erroPratica");
+    erroPratica.hidden = true;
+    erroPratica.textContent = "";
+
+    const marcadas = Array.from(
+      document.querySelectorAll('input[name="selecaoTopicoPratica"]:checked')
+    ).map(function (el) { return el.value; });
+
+    const assuntosSelecionados = [];
+    for (let i = 0; i < marcadas.length; i++) {
+      if (assuntosSelecionados.indexOf(marcadas[i]) === -1) {
+        assuntosSelecionados.push(marcadas[i]);
+      }
+    }
+
+    if (assuntosSelecionados.length === 0) {
+      erroPratica.textContent =
+        modoPraticaAtual === "questoes"
+          ? "Selecione 1 subtópico antes de gerar as questões."
+          : "Selecione ao menos um tópico ou subtópico antes de gerar o simulado.";
+      erroPratica.hidden = false;
+      return;
+    }
+
+    if (modoPraticaAtual === "questoes" && assuntosSelecionados.length > 1) {
+      erroPratica.textContent = "No modo Questões, selecione apenas 1 subtópico por vez.";
+      erroPratica.hidden = false;
+      return;
+    }
+
+    const qtd = normalizarQuantidadeQuestoes();
+    const formato = document.getElementById("tipoQuestaoSelect").value;
+    const textoMaterial = document.getElementById("textoInput").value.trim();
+
+    btnGerarPratica.disabled = true;
+    document.getElementById("resultadoPratica").innerHTML =
+      '<p class="texto-fraco">Gerando questões com a IA...</p>';
+
+    try {
+      const arquivosEnvio = [];
+      if (exemploQuestaoSelecionado) arquivosEnvio.push(exemploQuestaoSelecionado);
+
+      const prompt =
+        "Você é um professor criando exercícios de revisão em português.\n" +
+        "Matéria: " + (materiaAtual || "Não informada") + "\n" +
+        "Assuntos selecionados: " + assuntosSelecionados.join("; ") + "\n" +
+        "Quantidade exata de questões: " + qtd + "\n" +
+        "Formato desejado: " + formato + " (multipla = 5 alternativas A, B, C, D, E; dissertativa = resposta aberta; mista = alternar entre multipla e dissertativa).\n" +
+        (textoMaterial ? "Contexto das anotações do aluno:\n" + textoMaterial + "\n" : "") +
+        (exemploQuestaoSelecionado ? "Há um arquivo de exemplo de questão anexado: crie questões com estilo e nível parecidos.\n" : "") +
+        "\nRetorne APENAS um JSON válido (sem markdown extra) neste formato:\n" +
+        "{\n" +
+        '  "questoes": [\n' +
+        "    {\n" +
+        '      "topico": "Assunto correspondente",\n' +
+        '      "tipo": "multipla",\n' +
+        '      "enunciado": "Texto da questão",\n' +
+        '      "alternativas": ["A) ...", "B) ...", "C) ...", "D) ...", "E) ..."],\n' +
+        '      "correta": "A",\n' +
+        '      "explicacao": "Explique por que a correta está certa e por que as outras estão erradas ou os pontos essenciais da resposta."\n' +
+        "    }\n" +
+        "  ]\n" +
+        "}\n" +
+        'Para questões do tipo "dissertativa", defina "alternativas": [] e "correta": "".';
+
+      const respostaBruta = await chamarGemini(prompt, arquivosEnvio);
+      const obj = extrairJsonDeTexto(respostaBruta);
+      const listaRaw = Array.isArray(obj.questoes) ? obj.questoes : [];
+
+      if (listaRaw.length === 0) {
+        throw new Error("A IA não devolveu nenhuma questão.");
+      }
+
+      simuladoFinalizadoAtual = false;
+      questoesGeradasAtual = listaRaw.slice(0, qtd).map(function (item, idx) {
+        const tipoItem = item.tipo === "dissertativa" ? "dissertativa" : "multipla";
+        const corretaLetra = String(item.correta || "A").trim().toUpperCase().charAt(0) || "A";
+        const alts =
+          tipoItem === "multipla" && Array.isArray(item.alternativas) && item.alternativas.length >= 2
+            ? item.alternativas.map(function (a) { return String(a); })
+            : tipoItem === "multipla"
+              ? [
+                  "A) Opção A",
+                  "B) Opção B",
+                  "C) Opção C",
+                  "D) Opção D",
+                  "E) Opção E"
+                ]
+              : [];
+
+        return {
+          numero: idx + 1,
+          topico: String(item.topico || assuntosSelecionados[idx % assuntosSelecionados.length]),
+          tipo: tipoItem,
+          enunciado: String(item.enunciado || "Questão " + (idx + 1)),
+          alternativas: alts,
+          correta: corretaLetra,
+          explicacao: String(item.explicacao || "Resposta e explicação não informadas.")
+        };
+      });
+
+      desenharPratica(exemploQuestaoSelecionado ? exemploQuestaoSelecionado.name : "");
+      registrarEvento(
+        (modoPraticaAtual === "simulado" ? "Simulado" : "Questões") +
+        " gerado(s) via IA: " + questoesGeradasAtual.length + " questão(ões)"
+      );
+    } catch (erro) {
+      erroPratica.textContent = "Erro ao gerar questões com a API do Gemini: " + erro.message;
+      erroPratica.hidden = false;
+      document.getElementById("resultadoPratica").innerHTML =
+        '<p class="texto-fraco">Não foi possível gerar as questões. Tente novamente.</p>';
+    } finally {
+      btnGerarPratica.disabled = false;
+    }
+  });
+}
+
+function atualizarVisibilidadeGabaritoQuestao(indice) {
+  const q = questoesGeradasAtual[indice];
+  const btnResp = document.getElementById("btn_gabarito_" + indice);
+  const caixaResp = document.getElementById("caixa_gabarito_" + indice);
+  if (!q || !btnResp || !caixaResp) return;
+
+  if (modoPraticaAtual === "questoes") {
+    let respondeu = false;
+    if (q.tipo === "multipla") {
+      respondeu = Boolean(document.querySelector('input[name="resp_q_' + indice + '"]:checked'));
+    } else {
+      const campoDiss = document.getElementById("resp_diss_" + indice);
+      respondeu = Boolean(campoDiss && campoDiss.value.trim().length > 0);
+    }
+
+    btnResp.hidden = !respondeu;
+    if (!respondeu) {
+      caixaResp.hidden = true;
+      btnResp.textContent = "Ver gabarito";
+    }
+  } else {
+    btnResp.hidden = !simuladoFinalizadoAtual;
+    if (simuladoFinalizadoAtual) {
+      caixaResp.hidden = false;
+      btnResp.textContent = "Ocultar gabarito";
+    } else {
+      caixaResp.hidden = true;
+      btnResp.textContent = "Ver gabarito";
+    }
+  }
+}
+
+function desenharPratica(nomeExemplo) {
+  const area = document.getElementById("resultadoPratica");
+  if (!area) return;
+
+  let html = "";
+  if (nomeExemplo) {
+    html += '<p class="dica-chave">Baseado no exemplo enviado: <strong>' + escaparHtml(nomeExemplo) + "</strong></p>";
+  }
+
+  for (let i = 0; i < questoesGeradasAtual.length; i++) {
+    const q = questoesGeradasAtual[i];
+    const corpoQuestaoId = "corpo_questao_" + i;
+
+    html += '<div class="card-item card-questao" id="card_questao_' + i + '">';
+    html += '<div class="topo-questao">';
+    html += "<div><strong>Questão " + q.numero + "</strong> · <span>" + escaparHtml(q.topico) + "</span></div>";
+    html += '<button type="button" class="botao-pequeno btn-esconder-questao" data-questao-alvo="' + corpoQuestaoId + '">Esconder</button>';
+    html += "</div>";
+
+    html += '<div id="' + corpoQuestaoId + '" class="corpo-questao espaco-secao">';
+    html += "<p><strong>" + escaparHtml(q.enunciado) + "</strong></p>";
+
+    if (q.tipo === "multipla") {
+      html += '<div class="lista-alternativas">';
+      for (let j = 0; j < q.alternativas.length; j++) {
+        const letra = q.alternativas[j].charAt(0).toUpperCase();
+        html += '<label class="caixa-check op-alternativa" data-q-index="' + i + '" data-letra="' + letra + '">';
+        html += '<input type="radio" class="input-resp-questao" data-q-index="' + i + '" name="resp_q_' + i + '" value="' + letra + '" />';
+        html += "<span>" + escaparHtml(q.alternativas[j]) + "</span>";
+        html += "</label>";
+      }
+      html += "</div>";
+    } else {
+      html += '<textarea id="resp_diss_' + i + '" data-q-index="' + i + '" rows="2" placeholder="Escreva sua resposta aqui..." class="espaco-secao input-resp-questao"></textarea>';
+    }
+
+    html += '<button type="button" id="btn_gabarito_' + i + '" class="btn-resposta espaco-secao" hidden>Ver gabarito</button>';
+    html += '<div id="caixa_gabarito_' + i + '" class="resposta-box" hidden>' + escaparHtml(q.explicacao) + "</div>";
+    html += "</div>";
+    html += "</div>";
+  }
+
+  if (modoPraticaAtual === "simulado" && questoesGeradasAtual.length > 0) {
+    html += '<div class="linha-botoes espaco-secao-ampla">';
+    html += '<button type="button" id="btnFinalizarSimulado">Finalizar simulado e ver taxa de acerto</button>';
+    html += "</div>";
+    html += '<div id="relatorioSimulado" class="conteudo-bloco espaco-secao"></div>';
+  }
+
+  area.innerHTML = html;
+
+  const inputsResp = area.querySelectorAll(".input-resp-questao");
+  for (let i = 0; i < inputsResp.length; i++) {
+    inputsResp[i].addEventListener("change", function () {
+      const idx = parseInt(this.getAttribute("data-q-index"), 10);
+      atualizarVisibilidadeGabaritoQuestao(idx);
+    });
+    inputsResp[i].addEventListener("input", function () {
+      const idx = parseInt(this.getAttribute("data-q-index"), 10);
+      atualizarVisibilidadeGabaritoQuestao(idx);
+    });
+  }
+
+  const btnsEsconderQuestao = area.querySelectorAll(".btn-esconder-questao");
+  for (let i = 0; i < btnsEsconderQuestao.length; i++) {
+    btnsEsconderQuestao[i].addEventListener("click", function () {
+      const alvo = document.getElementById(this.getAttribute("data-questao-alvo"));
+      if (!alvo) return;
+      if (alvo.hidden) {
+        alvo.hidden = false;
+        this.textContent = "Esconder";
+      } else {
+        alvo.hidden = true;
+        this.textContent = "Mostrar";
+      }
+    });
+  }
+
+  const btnsResposta = area.querySelectorAll(".btn-resposta");
+  for (let i = 0; i < btnsResposta.length; i++) {
+    btnsResposta[i].addEventListener("click", function () {
+      const caixa = this.nextElementSibling;
+      if (caixa.hidden) {
+        caixa.hidden = false;
+        this.textContent = "Ocultar gabarito";
+      } else {
+        caixa.hidden = true;
+        this.textContent = "Ver gabarito";
+      }
+    });
+  }
+
+  const btnFinalizar = document.getElementById("btnFinalizarSimulado");
+  if (btnFinalizar) {
+    btnFinalizar.addEventListener("click", function () {
+      simuladoFinalizadoAtual = true;
+      const resumoPorTopico = {};
+      let acertosObjetivos = 0;
+      let totalObjetivas = 0;
+
+      for (let i = 0; i < questoesGeradasAtual.length; i++) {
+        const q = questoesGeradasAtual[i];
+        if (!resumoPorTopico[q.topico]) {
+          resumoPorTopico[q.topico] = { acertos: 0, total: 0 };
+        }
+
+        const ops = area.querySelectorAll('.op-alternativa[data-q-index="' + i + '"]');
+        for (let k = 0; k < ops.length; k++) {
+          ops[k].classList.remove("alt-certa", "alt-errada");
+        }
+
+        if (q.tipo === "multipla") {
+          totalObjetivas += 1;
+          resumoPorTopico[q.topico].total += 1;
+          const marcada = area.querySelector('input[name="resp_q_' + i + '"]:checked');
+          const escolhida = marcada ? marcada.value : "";
+
+          for (let k = 0; k < ops.length; k++) {
+            const letraOp = ops[k].getAttribute("data-letra");
+            if (letraOp === q.correta) {
+              ops[k].classList.add("alt-certa");
+            } else if (marcada && letraOp === escolhida) {
+              ops[k].classList.add("alt-errada");
+            }
+          }
+
+          if (escolhida === q.correta) {
+            acertosObjetivos += 1;
+            resumoPorTopico[q.topico].acertos += 1;
+          }
+        } else {
+          const campoDiss = document.getElementById("resp_diss_" + i);
+          if (campoDiss) {
+            campoDiss.classList.remove("resp-preenchida-ok", "resp-preenchida-falta");
+            if (campoDiss.value.trim().length > 0) {
+              campoDiss.classList.add("resp-preenchida-ok");
+            } else {
+              campoDiss.classList.add("resp-preenchida-falta");
+            }
+          }
+        }
+
+        atualizarVisibilidadeGabaritoQuestao(i);
+      }
+
+      const relatorio = document.getElementById("relatorioSimulado");
+      if (relatorio) {
+        const pctGeral =
+          totalObjetivas > 0 ? Math.round((acertosObjetivos / totalObjetivas) * 100) : null;
+
+        let htmlRel = '<div class="card-item">';
+        htmlRel += "<strong>Resumo do simulado</strong>";
+        if (pctGeral !== null) {
+          htmlRel +=
+            "<p>Acertos em questões objetivas: <strong>" +
+            acertosObjetivos +
+            "/" +
+            totalObjetivas +
+            " (" +
+            pctGeral +
+            "%)</strong></p>";
+        } else {
+          htmlRel += "<p>Questões dissertativas: revise o gabarito de cada questão para conferir sua resposta.</p>";
+        }
+
+        htmlRel += '<ul style="margin-top: 8px; padding-left: 18px;">';
+        Object.keys(resumoPorTopico).forEach(function (topicoNome) {
+          const info = resumoPorTopico[topicoNome];
+          if (info.total > 0) {
+            const pctTop = Math.round((info.acertos / info.total) * 100);
+            htmlRel +=
+              "<li><strong>" +
+              escaparHtml(topicoNome) +
+              ":</strong> " +
+              info.acertos +
+              "/" +
+              info.total +
+              " (" +
+              pctTop +
+              "%)</li>";
+          } else {
+            htmlRel += "<li><strong>" + escaparHtml(topicoNome) + ":</strong> dissertativa</li>";
+          }
+        });
+        htmlRel += "</ul></div>";
+        relatorio.innerHTML = htmlRel;
+      }
+
+      registrarEvento("Simulado finalizado");
+    });
+  }
+}
+
+const btnPerguntar = document.getElementById("btnPerguntar");
+if (btnPerguntar) {
+  btnPerguntar.addEventListener("click", async function () {
+    const inputDuvida = document.getElementById("duvidaInput");
+    const boxResposta = document.getElementById("respostaDuvida");
+    const pergunta = inputDuvida ? inputDuvida.value.trim() : "";
+
+    if (!pergunta) {
+      boxResposta.innerHTML = '<div class="erro-msg">Digite ou fale uma dúvida antes de perguntar.</div>';
+      return;
+    }
+
+    btnPerguntar.disabled = true;
+    boxResposta.innerHTML = '<p class="texto-fraco">Buscando resposta com a IA...</p>';
+
+    try {
+      const prompt =
+        "Responda de forma clara e didática em português para um estudante.\n" +
+        "Matéria: " + (materiaAtual || "Não informada") + "\n" +
+        "Dúvida: " + pergunta;
+
+      const respostaTexto = await chamarGemini(prompt, []);
+      boxResposta.innerHTML =
+        '<div class="card-item">' + escaparHtml(respostaTexto).replace(/\n/g, "<br>") + "</div>";
+      registrarEvento("Dúvida respondida via IA");
+    } catch (erro) {
+      boxResposta.innerHTML =
+        '<div class="erro-msg">Erro ao consultar a API do Gemini: ' + escaparHtml(erro.message) + "</div>";
+    } finally {
+      btnPerguntar.disabled = false;
+    }
+  });
+}
+
+function iniciarReconhecimentoVoz(alvoInputId, statusId, btnFalarId, btnPararId) {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const statusEl = document.getElementById(statusId);
+  const btnFalar = document.getElementById(btnFalarId);
+  const btnParar = document.getElementById(btnPararId);
+  const inputAlvo = document.getElementById(alvoInputId);
+
+  if (!SpeechRecognition) {
+    if (statusEl) statusEl.textContent = "Reconhecimento de voz não suportado neste navegador.";
+    return;
+  }
+
+  if (reconhecimentoAtivo) {
+    reconhecimentoAtivo.stop();
+  }
+
+  const rec = new SpeechRecognition();
+  rec.lang = "pt-BR";
+  rec.interimResults = false;
+  reconhecimentoAtivo = rec;
+
+  if (btnFalar) btnFalar.hidden = true;
+  if (btnParar) btnParar.hidden = false;
+  if (statusEl) statusEl.textContent = "Ouvindo...";
+
+  rec.onresult = function (event) {
+    const transcricao =
+      event.results && event.results[0] && event.results[0][0]
+        ? event.results[0][0].transcript
+        : "";
+    if (inputAlvo && transcricao) {
+      inputAlvo.value = inputAlvo.value ? inputAlvo.value + " " + transcricao : transcricao;
+    }
+  };
+
+  rec.onerror = function () {
+    if (statusEl) statusEl.textContent = "Não foi possível capturar a voz.";
+  };
+
+  rec.onend = function () {
+    if (btnFalar) btnFalar.hidden = false;
+    if (btnParar) btnParar.hidden = true;
+    if (statusEl && statusEl.textContent === "Ouvindo...") {
+      statusEl.textContent = "";
+    }
+    reconhecimentoAtivo = null;
+  };
+
+  rec.start();
+}
+
+function pararReconhecimentoVoz(statusId, btnFalarId, btnPararId) {
+  if (reconhecimentoAtivo) {
+    reconhecimentoAtivo.stop();
+  }
+  const statusEl = document.getElementById(statusId);
+  const btnFalar = document.getElementById(btnFalarId);
+  const btnParar = document.getElementById(btnPararId);
+  if (btnFalar) btnFalar.hidden = false;
+  if (btnParar) btnParar.hidden = true;
+  if (statusEl) statusEl.textContent = "";
+}
+
+const btnFalarMaterial = document.getElementById("btnFalarMaterial");
+const btnPararMaterial = document.getElementById("btnPararMaterial");
+if (btnFalarMaterial) {
+  btnFalarMaterial.addEventListener("click", function () {
+    iniciarReconhecimentoVoz("textoInput", "statusVozMaterial", "btnFalarMaterial", "btnPararMaterial");
+  });
+}
+if (btnPararMaterial) {
+  btnPararMaterial.addEventListener("click", function () {
+    pararReconhecimentoVoz("statusVozMaterial", "btnFalarMaterial", "btnPararMaterial");
+  });
+}
+
+const btnFalarDuvida = document.getElementById("btnFalarDuvida");
+const btnPararDuvida = document.getElementById("btnPararDuvida");
+if (btnFalarDuvida) {
+  btnFalarDuvida.addEventListener("click", function () {
+    iniciarReconhecimentoVoz("duvidaInput", "statusVoz", "btnFalarDuvida", "btnPararDuvida");
+  });
+}
+if (btnPararDuvida) {
+  btnPararDuvida.addEventListener("click", function () {
+    pararReconhecimentoVoz("statusVoz", "btnFalarDuvida", "btnPararDuvida");
+  });
+}
+
+const btnLimparHistorico = document.getElementById("btnLimparHistorico");
+if (btnLimparHistorico) {
+  btnLimparHistorico.addEventListener("click", function () {
+    historico = [];
+    desenharHistorico();
+  });
+}
