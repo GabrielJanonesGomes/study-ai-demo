@@ -955,7 +955,7 @@ function desenharPratica(nomeExemplo) {
           '<label class="caixa-check op-alternativa" data-q-index="' +
           i +
           '" data-letra="' +
-          escaparHtml(letra) +
+          letra +
           '">';
         html +=
           '<input type="radio" class="input-resp-questao" data-q-index="' +
@@ -963,7 +963,7 @@ function desenharPratica(nomeExemplo) {
           '" name="resp_q_' +
           i +
           '" value="' +
-          escaparHtml(letra) +
+          letra +
           '" />';
         html += "<span>" + escaparHtml(q.alternativas[j]) + "</span>";
         html += "</label>";
@@ -1061,34 +1061,37 @@ function desenharPratica(nomeExemplo) {
         const ops = area.querySelectorAll('.op-alternativa[data-q-index="' + i + '"]');
         for (let k = 0; k < ops.length; k++) {
           ops[k].classList.remove("alt-certa", "alt-errada");
-          const radio = ops[k].querySelector('input[type="radio"]');
-          if (radio) radio.disabled = true;
         }
 
         if (q.tipo === "multipla") {
           totalObjetivas += 1;
           resumoPorTopico[q.topico].total += 1;
-
           const marcada = area.querySelector('input[name="resp_q_' + i + '"]:checked');
-          const escolhida = marcada ? marcada.value.trim().toUpperCase() : "";
-          const acertou = escolhida !== "" && escolhida === q.correta;
-
-          if (acertou) {
-            acertosObjetivos += 1;
-            resumoPorTopico[q.topico].acertos += 1;
-          }
+          const escolhida = marcada ? marcada.value : "";
 
           for (let k = 0; k < ops.length; k++) {
-            const letraOp = (ops[k].getAttribute("data-letra") || "").toUpperCase();
+            const letraOp = ops[k].getAttribute("data-letra");
             if (letraOp === q.correta) {
               ops[k].classList.add("alt-certa");
-            } else if (letraOp === escolhida && !acertou) {
+            } else if (marcada && letraOp === escolhida) {
               ops[k].classList.add("alt-errada");
             }
           }
+
+          if (escolhida === q.correta) {
+            acertosObjetivos += 1;
+            resumoPorTopico[q.topico].acertos += 1;
+          }
         } else {
           const campoDiss = document.getElementById("resp_diss_" + i);
-          if (campoDiss) campoDiss.disabled = true;
+          if (campoDiss) {
+            campoDiss.classList.remove("resp-preenchida-ok", "resp-preenchida-falta");
+            if (campoDiss.value.trim().length > 0) {
+              campoDiss.classList.add("resp-preenchida-ok");
+            } else {
+              campoDiss.classList.add("resp-preenchida-falta");
+            }
+          }
         }
 
         atualizarVisibilidadeGabaritoQuestao(i);
@@ -1097,10 +1100,11 @@ function desenharPratica(nomeExemplo) {
       const relatorio = document.getElementById("relatorioSimulado");
       if (relatorio) {
         const pctGeral =
-          totalObjetivas > 0 ? Math.round((acertosObjetivos / totalObjetivas) * 100) : 0;
+          totalObjetivas > 0 ? Math.round((acertosObjetivos / totalObjetivas) * 100) : null;
 
-        let htmlRel = "<strong>Resumo do Simulado</strong>";
-        if (totalObjetivas > 0) {
+        let htmlRel = '<div class="card-item">';
+        htmlRel += "<strong>Resumo do simulado</strong>";
+        if (pctGeral !== null) {
           htmlRel +=
             "<p>Acertos em questões objetivas: <strong>" +
             acertosObjetivos +
@@ -1111,37 +1115,34 @@ function desenharPratica(nomeExemplo) {
             "%)</strong></p>";
         } else {
           htmlRel +=
-            "<p>Simulado dissertativo finalizado: compare sua resposta com o gabarito e a explicação de cada questão.</p>";
+            "<p>Questões dissertativas: revise o gabarito de cada questão para conferir sua resposta.</p>";
         }
 
-        const topicosChaves = Object.keys(resumoPorTopico);
-        if (topicosChaves.length > 0 && totalObjetivas > 0) {
-          htmlRel += '<ul style="margin-top: 8px; padding-left: 18px;">';
-          for (let t = 0; t < topicosChaves.length; t++) {
-            const nomeTop = topicosChaves[t];
-            const infoTop = resumoPorTopico[nomeTop];
-            if (infoTop.total > 0) {
-              const pctTop = Math.round((infoTop.acertos / infoTop.total) * 100);
-              htmlRel +=
-                "<li><strong>" +
-                escaparHtml(nomeTop) +
-                ":</strong> " +
-                infoTop.acertos +
-                "/" +
-                infoTop.total +
-                " (" +
-                pctTop +
-                "%)</li>";
-            }
+        htmlRel += '<ul style="margin-top: 8px; padding-left: 18px;">';
+        Object.keys(resumoPorTopico).forEach(function (topicoNome) {
+          const info = resumoPorTopico[topicoNome];
+          if (info.total > 0) {
+            const pctTop = Math.round((info.acertos / info.total) * 100);
+            htmlRel +=
+              "<li><strong>" +
+              escaparHtml(topicoNome) +
+              ":</strong> " +
+              info.acertos +
+              "/" +
+              info.total +
+              " (" +
+              pctTop +
+              "%)</li>";
+          } else {
+            htmlRel +=
+              "<li><strong>" + escaparHtml(topicoNome) + ":</strong> dissertativa</li>";
           }
-          htmlRel += "</ul>";
-        }
-
+        });
+        htmlRel += "</ul></div>";
         relatorio.innerHTML = htmlRel;
       }
 
-      btnFinalizar.disabled = true;
-      registrarEvento("Simulado finalizado (" + acertosObjetivos + "/" + totalObjetivas + " acertos objetivos)");
+      registrarEvento("Simulado finalizado");
     });
   }
 }
@@ -1149,53 +1150,43 @@ function desenharPratica(nomeExemplo) {
 const btnPerguntar = document.getElementById("btnPerguntar");
 if (btnPerguntar) {
   btnPerguntar.addEventListener("click", async function () {
-    const erroDuvida = document.getElementById("erroDuvida");
-    const respostaDuvida = document.getElementById("respostaDuvida");
-    const duvidaInput = document.getElementById("duvidaInput");
-    const textoInput = document.getElementById("textoInput");
+    const inputDuvida = document.getElementById("duvidaInput");
+    const boxResposta = document.getElementById("respostaDuvida");
+    const pergunta = inputDuvida ? inputDuvida.value.trim() : "";
 
-    if (erroDuvida) {
-      erroDuvida.hidden = true;
-      erroDuvida.textContent = "";
-    }
-
-    const pergunta = duvidaInput ? duvidaInput.value.trim() : "";
     if (!pergunta) {
-      if (erroDuvida) {
-        erroDuvida.textContent = "Digite ou fale sua dúvida antes de enviar.";
-        erroDuvida.hidden = false;
+      if (boxResposta) {
+        boxResposta.innerHTML =
+          '<div class="erro-msg">Digite ou fale uma dúvida antes de perguntar.</div>';
       }
       return;
     }
 
     btnPerguntar.disabled = true;
-    if (respostaDuvida) {
-      respostaDuvida.hidden = false;
-      respostaDuvida.textContent = "Consultando a IA...";
+    if (boxResposta) {
+      boxResposta.innerHTML = '<p class="texto-fraco">Buscando resposta com a IA...</p>';
     }
 
     try {
-      const anotacoes = textoInput ? textoInput.value.trim() : "";
       const prompt =
-        "Você é um tutor acadêmico paciente e objetivo.\n" +
+        "Responda de forma clara e didática em português para um estudante.\n" +
         "Matéria: " + (materiaAtual || "Não informada") + "\n" +
-        (anotacoes ? "Anotações de referência:\n" + anotacoes + "\n\n" : "") +
-        "Dúvida do estudante:\n" + pergunta + "\n\n" +
-        "Responda de forma clara em português e lembre brevemente de revisar conceitos importantes com o material da disciplina.";
+        "Dúvida: " + pergunta;
 
-      const resposta = await chamarGemini(prompt, []);
-      if (respostaDuvida) {
-        respostaDuvida.textContent = resposta;
-        respostaDuvida.hidden = false;
+      const respostaTexto = await chamarGemini(prompt, []);
+      if (boxResposta) {
+        boxResposta.innerHTML =
+          '<div class="card-item">' +
+          escaparHtml(respostaTexto).replace(/\n/g, "<br>") +
+          "</div>";
       }
-      registrarEvento("Dúvida respondida pela IA");
+      registrarEvento("Dúvida respondida via IA");
     } catch (erro) {
-      if (erroDuvida) {
-        erroDuvida.textContent = "Erro ao consultar a API do Gemini: " + erro.message;
-        erroDuvida.hidden = false;
-      }
-      if (respostaDuvida) {
-        respostaDuvida.hidden = true;
+      if (boxResposta) {
+        boxResposta.innerHTML =
+          '<div class="erro-msg">Erro ao consultar a API do Gemini: ' +
+          escaparHtml(erro.message) +
+          "</div>";
       }
     } finally {
       btnPerguntar.disabled = false;
@@ -1210,9 +1201,3 @@ if (btnLimparHistorico) {
     desenharHistorico();
   });
 }
-
-atualizarBotaoModoNoturno();
-desenharListaArquivosMaterial();
-desenharExemploQuestao();
-configurarModoPratica("questoes");
-desenharHistorico();
