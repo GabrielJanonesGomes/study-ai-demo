@@ -340,7 +340,7 @@ async function chamarGemini(promptTexto, arquivos) {
   for (let i = 0; i < modelos.length; i++) {
     const modelo = modelos[i];
     const url =
-      "[https://generativelanguage.googleapis.com/v1beta/models/](https://generativelanguage.googleapis.com/v1beta/models/)" +
+      "https://generativelanguage.googleapis.com/v1beta/models/" +
       modelo +
       ":generateContent?key=" +
       encodeURIComponent(chave);
