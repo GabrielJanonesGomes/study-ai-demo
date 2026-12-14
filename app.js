@@ -370,9 +370,9 @@ async function chamarGemini(promptTexto, arquivos) {
           ? dados.error.message
           : "Erro HTTP " + resposta.status;
       ultimoErro = new Error(msgApi);
-      if (resposta.status === 404 && i < modelos.length - 1) {
+    if ((resposta.status === 404 || resposta.status === 503 || resposta.status === 429) && i < modelos.length - 1) {
         continue;
-      }
+    }
       throw ultimoErro;
     }
 
