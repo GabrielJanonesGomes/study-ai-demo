@@ -334,7 +334,7 @@ async function chamarGemini(promptTexto, arquivos) {
     }
   }
 
-  const modelos = ["gemini-2.5-flash", "gemini-2.0-flash"];
+  const modelos = ["gemini-3.8-flash", "gemini-2.5-flash"];
   let ultimoErro = null;
 
   for (let i = 0; i < modelos.length; i++) {
